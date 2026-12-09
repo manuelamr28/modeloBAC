@@ -15,7 +15,7 @@ En **Settings → Pages → Build and deployment → Source**, selecciona **GitH
 
 ## Asistente Groq
 
-En la barra lateral, introduce la clave del proyecto y el identificador del modelo que usas en GroqCloud. La [API de Groq](https://console.groq.com/docs/api-reference) requiere el campo `model` en cada consulta. Si ejecutas Streamlit localmente puedes configurar `GROQ_API_KEY` y `GROQ_MODEL` como variables de entorno. En Pages cada usuario introduce su clave durante su sesión. Activa el envío del caso ficticio para obtener un comentario automático sobre el resultado y conversar sobre él con el asistente.
+El asistente utiliza `openai/gpt-oss-120b` por defecto. En GitHub Pages cada persona introduce su clave de Groq en la barra lateral para la sesión actual. Activa **Compartir el caso ficticio actual con Groq** para obtener un comentario automático sobre la predicción y conversar sobre ella. Si ejecutas Streamlit localmente, puedes configurar `GROQ_API_KEY` y `GROQ_MODEL` como variables de entorno.
 
 ## Reproducir el modelo
 

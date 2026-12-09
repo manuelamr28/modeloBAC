@@ -109,7 +109,10 @@ def submitted_values():
 
 def groq(messages, key, model):
     url = "https://api.groq.com/openai/v1/chat/completions"
-    body = json.dumps(dict(model=model, messages=messages, max_completion_tokens=1000))
+    payload = dict(model=model, messages=messages, max_completion_tokens=1600)
+    if model == "openai/gpt-oss-120b":
+        payload["reasoning_effort"] = "low"
+    body = json.dumps(payload)
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
     if sys.platform == "emscripten":
         from js import XMLHttpRequest
@@ -183,13 +186,14 @@ def ask_groq(question, result=None, history=()):
 
 with st.sidebar:
     st.header("Asistente Groq")
-    api_key = os.getenv("GROQ_API_KEY") or st.text_input("Clave de API de Groq", type="password")
-    model_id = st.text_input(
-        "Identificador del modelo",
-        value=os.getenv("GROQ_MODEL", ""),
-        placeholder="ID del modelo de tu proyecto",
-    )
-    st.caption("La clave introducida vive en esta sesión. La API requiere un identificador de modelo.")
+    model_id = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+    st.caption(f"Modelo · {model_id}")
+    api_key = os.getenv("GROQ_API_KEY") or st.text_input(
+        "Clave de API de Groq", type="password",
+        help="La clave se usa en esta sesión para consultar a Groq.",
+    ).strip()
+    if not api_key:
+        st.caption("Puedes simular casos y explorar las gráficas sin configurar el asistente.")
     share_case = st.checkbox(
         "Compartir el caso ficticio actual con Groq", key="share_case", on_change=clear_assistant_context
     )
@@ -341,7 +345,7 @@ with chat:
     st.header("Consulta sobre BAC")
     st.write("Pregunta por el formulario, el umbral, las métricas o la interpretación de tu simulación.")
     if not connected:
-        st.info("Para conectar el asistente, configura la clave y el modelo de Groq en la barra lateral.")
+        st.info("Para conversar, introduce tu clave de Groq en la barra lateral. El modelo ya está seleccionado.")
     if st.button("Limpiar conversación"):
         st.session_state.pop("messages", None)
     history = st.session_state.setdefault("messages", [])
