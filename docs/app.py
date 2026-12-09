@@ -161,7 +161,8 @@ def clear_assistant_context():
 def ask_groq(question, result=None, history=()):
     context = {
         "modelo": "HistGradientBoosting ajustado con pesos balanceados",
-        "variables": list(fields), "auc_prueba": report["auc"], "umbral": threshold,
+        "variables": list(fields), "total_variables": len(fields),
+        "auc_prueba": report["auc"], "umbral": threshold,
         "sensibilidad_prueba": report["sensitivity"], "especificidad_prueba": report["specificity"],
         "falsos_negativos": fn, "vpn_prueba": report["npv"], "vpp_prueba": report["ppv"],
         "positivos_dataset": report["n_positive"], "registros_dataset": report["n"],
@@ -172,6 +173,7 @@ def ask_groq(question, result=None, history=()):
         "Usa solo los hechos del contexto para cifras del modelo. El puntaje de clase positiva y "
         "su complemento suman 1, pero son salidas sin calibración clínica. La clase positiva se "
         "predice si el puntaje alcanza el umbral OOF, no según el mayor de los dos puntajes. "
+        "Usa los recuentos exactos de total_variables, informadas y faltantes sin volver a contarlos. "
         "Si hay un caso, comenta la distancia al umbral, si los faltantes limitan su interpretación "
         "y el alcance de la clase. No atribuyas causas ni contribuciones individuales a variables. "
         "No hagas diagnóstico, no recomiendes tratamiento ni omitir cultivos. "
@@ -232,7 +234,8 @@ with simulation:
         else:
             score = predict(report, values)
             st.session_state.result = dict(
-                entradas=values, faltantes=len(fields) - len(values), puntaje_positivo=score,
+                entradas=values, informadas=len(values), faltantes=len(fields) - len(values),
+                puntaje_positivo=score,
                 puntaje_negativo=1 - score, clase=int(score >= threshold),
                 distancia_al_umbral=score - threshold,
             )
