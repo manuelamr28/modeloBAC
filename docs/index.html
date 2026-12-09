@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explora un modelo educativo de predicción de bacteriemia.">
+  <title>BAC · Explorador de bacteriemia</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.css">
+  <style>
+    body { margin: 0; background: #f5faf9; color: #163739; font: 16px system-ui, sans-serif; }
+    #status { max-width: 38rem; margin: 5rem auto; padding: 2rem; }
+    #status h1 { font-size: 1.7rem; }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <section id="status" role="status">
+      <h1>Explorador de bacteriemia</h1>
+      <p>Preparando Streamlit en tu navegador. La primera carga puede tardar unos segundos.</p>
+      <noscript>Activa JavaScript para ejecutar la aplicación.</noscript>
+    </section>
+  </div>
+  <script type="module">
+    const root = document.getElementById("root");
+    const files = ["app.py", "model.py", "bac.json.gz"];
+
+    try {
+      const { mount } = await import("https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.js");
+      mount({
+        entrypoint: "app.py",
+        files: Object.fromEntries(files.map(name => [name, { url: new URL(name, location.href).href }])),
+        streamlitConfig: {
+          "theme.base": "light",
+          "theme.primaryColor": "#08766e",
+          "theme.backgroundColor": "#f5faf9",
+          "theme.secondaryBackgroundColor": "#e6f2ef",
+          "theme.textColor": "#17363a",
+          "client.toolbarMode": "viewer",
+        },
+      }, root);
+    } catch {
+      document.querySelector("#status p").textContent =
+        "No se pudo iniciar Streamlit. Revisa tu conexión y vuelve a cargar la página.";
+    }
+  </script>
+</body>
+</html>
