@@ -127,10 +127,15 @@ def groq(messages, key, model):
             raise ValueError(groq_error(status))
         data = json.loads(request.responseText)
     else:
+        headers["User-Agent"] = "ModeloBAC/1.0 (Streamlit)"
         try:
             with urlopen(Request(url, body.encode(), headers), timeout=25) as response:
                 data = json.load(response)
         except HTTPError as error:
+            if error.code == 403:
+                details = error.read(8192).decode("utf-8", errors="replace")
+                if "1010" in details or "cloudflare" in details.lower():
+                    raise ValueError("El servicio de red de Groq rechazó la conexión.") from None
             raise ValueError(groq_error(error.code)) from None
     answer = data["choices"][0]["message"]["content"]
     if not answer:
