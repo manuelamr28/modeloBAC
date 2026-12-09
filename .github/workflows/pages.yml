@@ -28,3 +28,14 @@ jobs:
           path: docs
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: Verificar archivos públicos de la app
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          for file in index.html app.py model.py bac.json.gz; do
+            curl --fail --silent --show-error --location --max-time 15 \
+              --retry 6 --retry-delay 5 --retry-all-errors \
+              "${PAGE_URL%/}/$file" --output "$RUNNER_TEMP/$file"
+            cmp "docs/$file" "$RUNNER_TEMP/$file"
+          done
