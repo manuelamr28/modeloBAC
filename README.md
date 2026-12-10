@@ -6,6 +6,10 @@ App educativa en Streamlit con un simulador, evaluación del modelo, análisis e
 
 Selecciona **Cargar caso aleatorio** para comparar una predicción con el hemocultivo observado. Puedes filtrar por verdadero positivo, verdadero negativo, falso positivo o falso negativo. Los registros se sortean sin repetición hasta agotar el grupo. Si cambias sus valores, la app trata el cálculo como una simulación. La base solo documenta el desenlace microbiológico.
 
+## Umbral de decisión
+
+El control ajusta la clasificación del último caso y de los 2.939 registros de prueba. Al cambiar el umbral se actualizan los filtros, la matriz de confusión, el punto de la curva ROC y el contexto del asistente. El puntaje del modelo y el hemocultivo observado permanecen iguales. **Restablecer 27,60 %** recupera el valor original sin redondear. Este ejercicio permite explorar el equilibrio entre omitir positivos y generar falsas alarmas. No establece indicaciones clínicas.
+
 ## Uso local
 
 ```bash

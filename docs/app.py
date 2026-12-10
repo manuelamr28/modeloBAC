@@ -16,17 +16,63 @@ from model import predict
 st.set_page_config(page_title="BAC · Explorador de bacteriemia", page_icon="🧪", layout="wide")
 st.markdown("""
 <style>
-.block-container { max-width: 1140px; padding-top: 3rem; }
-.bac-hero { background: linear-gradient(115deg,#102d36,#155b5a); padding: 2rem;
-  border-radius: 18px; color: #edf9f8; margin-bottom: 1.2rem; }
-.bac-hero h1 { color: white; padding: .2rem 0; font-size: clamp(1.7rem, 4vw, 2.65rem); }
-.bac-hero p { margin: .3rem 0; color:#d8efeb; }
+.block-container { max-width: 1160px; padding-top: 3.7rem; }
+.bac-hero { background: radial-gradient(ellipse at 92% 48%,#117375 0%,transparent 55%),
+  linear-gradient(105deg,#092536,#103c4b); padding: 1.8rem 2rem; position: relative;
+  border-radius: 22px; overflow: hidden; color: #edf9f8; margin-bottom: .7rem; }
+.bac-copy { width: 65%; position:relative; z-index:1; }
+.bac-hero .title { color: white; padding: .4rem 0; font-weight:750; line-height:1.12; font-size: clamp(1.7rem, 3.3vw, 2.5rem); }
+.bac-hero p { margin: .25rem 0; color:#d8efeb; line-height:1.45; }
+.bac-hero .brand { font-weight:650; letter-spacing:.12em; font-size:.78rem; color:#9be7dc; }
+.blood { position:absolute; width:35%; height:100%; right:0; top:0; pointer-events:none;
+  background:radial-gradient(circle at 70% 66%,#afffee55 2px,transparent 3px) 0 0/83px 57px,
+  radial-gradient(circle at 40% 30%,#e6fffd35 1px,transparent 2px) 0 0/53px 39px; }
+.blood i { position:absolute; display:block; left:var(--x); top:var(--y);
+  transform:rotate(var(--a)); animation:float-cell 8s ease-in-out infinite alternate;
+  animation-delay:var(--delay); }
+.blood .disc { width:var(--w); aspect-ratio:1.28; border-radius:50%;
+  background:radial-gradient(ellipse at 51% 53%,#af2547 5%,#d64655 31%,#ff8f7f 53%,#fc706a 65%,#d93655 78%);
+  box-shadow:inset 1px 3px 4px #ffb8a577,inset -3px -6px 6px #89173555,0 10px 18px #031c3240; }
+.blood .rod { width:var(--w); height:19px; border-radius:24px;
+  background:radial-gradient(circle,#13756899 1.5px,transparent 2px) 0 0/11px 9px,
+  linear-gradient(#ccf9c3,#67d6ad); border:2px solid #b2f4cd;
+  box-shadow:0 0 0 4px #7effcb21,0 6px 12px #0d214742; }
+.blood .rod:after { content:""; position:absolute; width:22px; height:12px;
+  left:95%; top:6px; border:2px solid #98e0c3; border-left:0; border-bottom:0;
+  border-radius:0 100% 0 0; transform:rotate(-12deg); }
+.blood i:nth-child(1) {--x:8%;--y:10%;--w:52px;--a:32deg;--delay:-6s}
+.blood i:nth-child(2) {--x:39%;--y:24%;--w:80px;--a:-27deg;--delay:-4s}
+.blood i:nth-child(3) {--x:73%;--y:65%;--w:66px;--a:44deg;--delay:-1s}
+.blood i:nth-child(4) {--x:12%;--y:82%;--w:76px;--a:25deg;--delay:-3s}
+.blood i:nth-child(5) {--x:10%;--y:54%;--w:52px;--a:-38deg;--delay:-2s}
+.blood i:nth-child(6) {--x:71%;--y:13%;--w:47px;--a:27deg;--delay:-7s}
+.blood i:nth-child(7) {--x:47%;--y:74%;--w:38px;--a:12deg;--delay:-5s}
+@keyframes float-cell {
+  from { transform:translate(-7px,-7px) rotate(var(--a)); }
+  to { transform:translate(9px,9px) rotate(calc(var(--a) + 14deg)); }
+}
+@media (prefers-reduced-motion: reduce) { .blood i {animation:none} }
+@media (max-width: 640px) {
+  .bac-hero {padding:1.2rem 1.1rem 6.2rem} .bac-copy {width:100%}
+  .blood {width:100%; top:auto; bottom:-4px; height:92px; transform:scale(.85);}
+}
+.bac-ruler { height:10px; margin:18px 7px 12px; position:relative; border-radius:8px;
+  background:linear-gradient(to right,#b6d7d5 var(--cut),#08766e var(--cut)); }
+.bac-ruler:before {content:"";position:absolute;top:-7px;height:24px;left:var(--cut);
+  border-left:3px solid #16394a;}
+.bac-ruler:after {content:"";position:absolute;left:var(--score);top:50%;width:18px;height:18px;
+  background:#e76a53;border-radius:50%;border:3px solid white;box-shadow:0 0 0 1px #a04130;
+  transform:translate(-50%,-50%);}
 [data-testid="stMetric"] { padding: .65rem .9rem; border: 1px solid #b9cfca;
   border-radius: 12px; }
 </style>
-<div class="bac-hero"><p>BAC · Explorador de modelos</p>
-<h1>Predicción de bacteriemia</h1>
-<p>Simula un caso, explora la evaluación del modelo y consulta al asistente.</p></div>
+<div class="bac-hero"><div class="bac-copy"><p class="brand">BAC · LABORATORIO INTERACTIVO</p>
+<div class="title" role="heading" aria-level="1">Predicción de bacteriemia</div>
+<p>Explora un caso y ajusta el umbral para ver qué cambia en la predicción.</p></div>
+<div class="blood" aria-hidden="true">
+<i class="disc"></i><i class="disc"></i><i class="disc"></i><i class="disc"></i>
+<i class="rod"></i><i class="rod"></i><i class="rod"></i>
+</div></div>
 """, unsafe_allow_html=True)
 st.caption("Demostración educativa con datos retrospectivos de Viena. Usa casos públicos o ficticios. "
            "El resultado no confirma ni descarta bacteriemia y no debe guiar decisiones clínicas.")
@@ -39,14 +85,14 @@ def load_report():
 
 
 def pct(value, places=1):
+    if value is None:
+        return "Sin datos"
     return f"{100 * value:.{places}f} %".replace(".", ",")
 
 
 report = load_report()
 fields = {field["name"]: field for field in report["fields"]}
-threshold = report["threshold"]
-tn, fp = report["cm"][0]
-fn, tp = report["cm"][1]
+reference = report["threshold"]
 labels = {
     "AGE": "Edad (años)", "SEX": "Sexo registrado", "SODIUM": "Sodio (mmol/L)",
     "CRP": "Proteína C reactiva (mg/dL)", "PLT": "Plaquetas (10⁹/L)",
@@ -115,6 +161,61 @@ def load_cases():
         return json.load(data)
 
 
+def reset_threshold():
+    st.session_state.cutoff = round(100 * reference, 2)
+
+
+def classify_cases(cut):
+    matrix = [[0, 0], [0, 0]]
+    grouped = {(a, b): [] for a in (0, 1) for b in (0, 1)}
+    for index, (case, score) in enumerate(zip(load_cases(), report["test_scores"], strict=True)):
+        actual = case[0]
+        predicted = int(score >= cut)
+        matrix[actual][predicted] += 1
+        grouped[actual, predicted].append(index)
+    return matrix, grouped
+
+
+if "cutoff" not in st.session_state:
+    reset_threshold()
+with st.container(border=True):
+    adjust, restore = st.columns([3, 1], vertical_alignment="center")
+    selected = adjust.slider("Umbral de decisión (%)", 0.0, 100.0, step=0.01,
+                             format="%.2f %%", key="cutoff")
+    restore.button("Restablecer 27,60 %", on_click=reset_threshold, use_container_width=True)
+    threshold = reference if selected == round(100 * reference, 2) else selected / 100
+    cm, grouped = classify_cases(threshold)
+    (tn, fp), (fn, tp) = cm
+    sensitivity = tp / (tp + fn)
+    specificity = tn / (tn + fp)
+    npv = tn / (tn + fn) if tn + fn else None
+    ppv = tp / (tp + fp) if tp + fp else None
+    st.caption("El modelo predice bacteriemia cuando el puntaje alcanza el umbral. "
+               "Mueve el control para reclasificar el último caso calculado y los 2.939 registros de prueba.")
+    stats = st.columns(4)
+    stats[0].metric("Sensibilidad", pct(sensitivity))
+    stats[1].metric("Especificidad", pct(specificity))
+    stats[2].metric("Falsos negativos", str(fn))
+    stats[3].metric("Falsos positivos", str(fp))
+    current_case = st.empty()
+    st.write(f"Con este umbral, el modelo detecta **{tp} de {tp + fn}** hemocultivos positivos "
+             f"y deja pasar **{fn}**. También genera **{fp}** falsas alarmas entre los {tn + fp} negativos.")
+    with st.expander("¿Por qué puede convenir una sensibilidad más alta?"):
+        st.write("Un **falso negativo** ocurre cuando el hemocultivo es positivo y el modelo lo "
+                 "clasifica como negativo. Si se busca que pasen inadvertidos menos casos, bajar el "
+                 "umbral puede aumentar la sensibilidad. A cambio, se pueden generar más **falsos "
+                 "positivos**, es decir, alertas en registros con hemocultivo negativo.")
+        st.write("En esta muestra, al bajar el umbral del 50 % al 27,60 %, los falsos negativos "
+                 "bajan de 94 a 28 y los falsos positivos suben de 603 a 1.396. Esto supone detectar "
+                 "66 positivos adicionales y generar 793 falsas alarmas más.")
+        st.write("Una alerta podría motivar una revisión clínica. El modelo no identifica el origen "
+                 "de la infección ni evalúa el estado de un catéter o su apósito. Una limpieza "
+                 "adicional o un cambio de apósito requieren valoración del sitio y el protocolo "
+                 "asistencial correspondiente. El puntaje por sí solo no justifica esas intervenciones.")
+        st.markdown("[Recomendaciones de los CDC sobre el cuidado de catéteres y apósitos]"
+                    "(https://www.cdc.gov/infection-control/hcp/intravascular-catheter-related-infections/summary-recommendations.html)")
+
+
 outcomes = {
     (1, 1): ("Verdadero positivo", "El modelo identificó la bacteriemia registrada.", tp),
     (0, 0): ("Verdadero negativo", "El modelo anticipó correctamente el hemocultivo negativo.", tn),
@@ -129,7 +230,7 @@ def compute_result(values, original=None):
     result = dict(
         entradas=values, informadas=len(values), faltantes=len(fields) - len(values),
         puntaje_positivo=score, puntaje_negativo=1 - score,
-        clase=int(score >= threshold), distancia_al_umbral=score - threshold,
+        clase=int(score >= threshold), umbral=threshold, distancia_al_umbral=score - threshold,
     )
     if original and values == original["values"]:
         actual = original["actual"]
@@ -142,8 +243,9 @@ def compute_result(values, original=None):
 def random_case():
     cases = load_cases()
     group = filters[st.session_state.group]
-    candidates = [i for i, (actual, predicted, _) in enumerate(cases)
-                  if group is None or group == (actual, predicted)]
+    candidates = range(len(cases)) if group is None else grouped[group]
+    if not candidates:
+        return
     recent = st.session_state.setdefault("recent", set())
     available = [i for i in candidates if i not in recent]
     if not available:
@@ -199,7 +301,11 @@ CHAT_URL = "https://modelo-bac-groq-mr28.foldedchar4.chatgpt.site/chat"
 
 def query_service(question, result, history):
     turns = [{"role": m["role"], "content": m["content"][:1800]} for m in history[-6:]]
-    body = json.dumps({"question": question, "case": result, "history": turns}, ensure_ascii=False)
+    evaluation_data = dict(umbral=threshold, sensibilidad=sensitivity, especificidad=specificity,
+                           vpp=ppv, vpn=npv, verdaderos_positivos=tp, verdaderos_negativos=tn,
+                           falsos_positivos=fp, falsos_negativos=fn)
+    body = json.dumps({"question": question, "case": result, "history": turns,
+                       "evaluation": evaluation_data}, ensure_ascii=False)
     if sys.platform == "emscripten":
         from js import XMLHttpRequest
 
@@ -247,6 +353,14 @@ with st.sidebar:
     st.caption("Al activarlo, se envían a Groq los valores del caso, la predicción y el hemocultivo "
                "si está disponible. Usa únicamente los ejemplos públicos o datos ficticios.")
 
+threshold_changed = st.session_state.get("last_cut", threshold) != threshold
+st.session_state.last_cut = threshold
+if threshold_changed:
+    clear_assistant_context()
+    if "result" in st.session_state:
+        st.session_state.result = compute_result(st.session_state.result["entradas"],
+                                                 st.session_state.get("original"))
+
 simulation, evaluation, exploration, chat = st.tabs(
     ["Simular caso", "Evaluar modelo", "Explorar datos", "Consultar al asistente"]
 )
@@ -257,8 +371,13 @@ with simulation:
              "Los 2.939 casos se reservaron para la evaluación del modelo.")
     choose, draw = st.columns([1, 1], vertical_alignment="bottom")
     choose.selectbox("Tipo de resultado", list(filters), key="group")
-    draw.button("Cargar caso aleatorio", type="primary", on_click=random_case, use_container_width=True)
-    if filters[st.session_state.group] is not None:
+    selected_group = filters[st.session_state.group]
+    empty_group = selected_group is not None and not grouped[selected_group]
+    draw.button("Cargar caso aleatorio", type="primary", on_click=random_case,
+                use_container_width=True, disabled=empty_group)
+    if empty_group:
+        st.info("No hay casos de esta categoría con el umbral actual. Cambia el filtro o ajusta el umbral.")
+    elif selected_group is not None:
         st.caption("El filtro selecciona casos de una sola categoría. Su frecuencia difiere de la muestra completa.")
     demo, clear = st.columns(2)
     demo.button("Cargar ejemplo sintético", on_click=set_form, args=(example(),), use_container_width=True)
@@ -287,6 +406,15 @@ with simulation:
     if result:
         score = result["puntaje_positivo"]
         positive = result["clase"]
+        new_class = "Positiva" if positive else "Negativa"
+        original_class = "positiva" if score >= reference else "negativa"
+        outcome = result.get("resultado", "Simulación")
+        with current_case.container():
+            st.markdown(f'<style>.bac-ruler{{--cut:{100 * threshold}%;--score:{100 * score}%}}</style>'
+                        '<div class="bac-ruler" aria-hidden="true"></div>', unsafe_allow_html=True)
+            st.markdown(f"**Caso actual · {new_class} · {outcome}**")
+            st.caption(f"Punto coral · Puntaje {pct(score, 2)}　│　Línea · Umbral {pct(threshold, 2)}　│　"
+                       f"Con el umbral original, la predicción era {original_class}.")
         with comparison.container():
             show_reference(result)
         st.subheader("Clase predicha · " + ("Bacteriemia" if positive else "No bacteriemia"))
@@ -306,7 +434,7 @@ with simulation:
                    f"{fn} falsos negativos y {fp} falsos positivos.")
         if not share_case:
             st.caption("Al pedir una explicación se envían a Groq los datos del caso y el resultado.")
-        if (share_case and (submitted or just_loaded)) or st.button("Explicar este resultado con Groq"):
+        if (share_case and (submitted or just_loaded or threshold_changed)) or st.button("Explicar este resultado con Groq"):
             answer = ask_groq("Explica el resultado, el umbral y el acierto si hay hemocultivo observado.", result)
             if answer:
                 st.session_state.commentary = answer
@@ -319,12 +447,13 @@ with simulation:
 
 with evaluation:
     st.header("Desempeño en prueba")
-    st.caption(f"Conjunto reservado de {report['n_test']:,} registros. Umbral elegido con predicciones "
-               f"fuera de pliegue en entrenamiento para alcanzar {pct(report['cv_sensitivity'])} de sensibilidad.")
+    st.caption(f"Umbral activo de {pct(threshold, 2)} en 2.939 registros de prueba. El umbral original "
+               f"de {pct(reference, 2)} se eligió para alcanzar el 90 % de sensibilidad en entrenamiento. "
+               "El AUC resume todos los umbrales y permanece constante.")
     for column, (name, value) in zip(st.columns(5), (
         ("AUC-ROC", f"{report['auc']:.3f}".replace(".", ",")),
-        ("Sensibilidad", pct(report["sensitivity"])), ("Especificidad", pct(report["specificity"])),
-        ("Valor predictivo negativo", pct(report["npv"])), ("Valor predictivo positivo", pct(report["ppv"])),
+        ("Sensibilidad", pct(sensitivity)), ("Especificidad", pct(specificity)),
+        ("Valor predictivo negativo", pct(npv)), ("Valor predictivo positivo", pct(ppv)),
     )):
         column.metric(name, value)
     left, right = st.columns(2)
@@ -337,13 +466,18 @@ with evaluation:
         chart = alt.Chart(roc).mark_line(color="#0a766e", strokeWidth=3).encode(
             **encoding, tooltip=["Falsos positivos", "Sensibilidad"]
         ) + alt.Chart(diagonal).mark_line(color="#879c9a", strokeDash=[5, 5]).encode(**encoding)
-        st.altair_chart(chart, use_container_width=True)
+        point = pd.DataFrame([{"Falsos positivos": 1 - specificity, "Sensibilidad": sensitivity,
+                               "Umbral": threshold}])
+        marker = alt.Chart(point).mark_circle(size=140, color="#e65c44", stroke="white", opacity=1).encode(
+            **encoding, tooltip=[alt.Tooltip(f"{name}:Q", format=".2%") for name in point.columns])
+        st.altair_chart(chart + marker, use_container_width=True)
+        st.caption("El punto coral señala el umbral activo.")
     with right:
         st.subheader("Matriz de confusión")
         matrix = pd.DataFrame([
             dict(Real=real, Predicción=pred, Registros=count, Fracción=count / sum(row),
                  Texto=f"{count} · {pct(count / sum(row))}")
-            for real, row in zip(["Negativa", "Positiva"], report["cm"])
+            for real, row in zip(["Negativa", "Positiva"], cm)
             for pred, count in zip(["Negativa", "Positiva"], row)
         ])
         base = alt.Chart(matrix).encode(x="Predicción:N", y="Real:N")
@@ -356,7 +490,7 @@ with evaluation:
             text="Texto:N", color=alt.condition("datum.Fracción > 0.58", alt.value("white"), alt.value("#102d36"))
         )
         st.altair_chart((heatmap + annotations).properties(height=225), use_container_width=True)
-    st.write(f"El {pct(report['low_fraction'])} quedó por debajo del umbral. "
+    st.write(f"El {pct((tn + fn) / report['n_test'])} quedó por debajo del umbral. "
              f"Entre esos registros hubo {fn} hemocultivos positivos.")
     st.subheader("Comparación en validación cruzada")
     st.caption("Resultados guardados en el notebook. Cinco pliegues estratificados en entrenamiento.")

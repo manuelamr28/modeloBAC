@@ -102,6 +102,7 @@ def main():
     portable = np.array([predict(report, row) for row in X_test.to_dict("records")])
     np.testing.assert_allclose(portable, scores, rtol=0, atol=1e-14)
     np.testing.assert_array_equal(portable >= threshold, predicted)
+    report["test_scores"] = portable.tolist()
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(
         gzip.compress(json.dumps(report, ensure_ascii=False, allow_nan=False).encode(), mtime=0)
