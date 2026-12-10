@@ -12,6 +12,20 @@ from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve
 from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 
 
+def export_cases(X_test, y_test, report, destination):
+    from model import predict
+
+    assert X_test.columns.tolist() == [field["name"] for field in report["fields"]]
+    cases = []
+    for row, actual in zip(X_test.itertuples(index=False, name=None), y_test, strict=True):
+        values = [None if pd.isna(v) else float(v) for v in row]
+        inputs = dict(zip(X_test.columns, row))
+        predicted = int(predict(report, inputs) >= report["threshold"])
+        cases.append([int(actual), predicted, values])
+    assert confusion_matrix(y_test, [item[1] for item in cases]).tolist() == report["cm"]
+    destination.write_bytes(gzip.compress(json.dumps(cases, allow_nan=False, separators=(",", ":")).encode(), mtime=0))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
@@ -92,6 +106,7 @@ def main():
     arguments.output.write_bytes(
         gzip.compress(json.dumps(report, ensure_ascii=False, allow_nan=False).encode(), mtime=0)
     )
+    export_cases(X_test, y_test, report, arguments.output.with_name("cases.json.gz"))
     print(json.dumps({key: report[key] for key in (
         "n", "n_positive", "n_test", "auc", "threshold", "sensitivity", "cm", "iterations"
     )}, indent=2))

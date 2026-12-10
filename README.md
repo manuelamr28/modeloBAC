@@ -1,6 +1,10 @@
 # BAC · Explorador de bacteriemia
 
-App educativa en Streamlit con un simulador, evaluación del modelo, análisis exploratorio y chat de Groq. El modelo se ejecuta en el navegador mediante [Stlite](https://github.com/whitphx/stlite). El sitio publica los árboles y estadísticas agregadas del estudio.
+App educativa en Streamlit con un simulador, evaluación del modelo, análisis exploratorio y chat de Groq. El modelo se ejecuta en el navegador mediante [Stlite](https://github.com/whitphx/stlite).
+
+## Casos de prueba
+
+Selecciona **Cargar caso aleatorio** para comparar una predicción con el hemocultivo observado. Puedes filtrar por verdadero positivo, verdadero negativo, falso positivo o falso negativo. Los registros se sortean sin repetición hasta agotar el grupo. Si cambias sus valores, la app trata el cálculo como una simulación. La base solo documenta el desenlace microbiológico.
 
 ## Uso local
 
@@ -15,7 +19,7 @@ En **Settings → Pages → Build and deployment → Source**, selecciona **GitH
 
 ## Asistente Groq
 
-El asistente utiliza `openai/gpt-oss-120b` por defecto. En GitHub Pages cada persona introduce su clave de Groq en la barra lateral para la sesión actual. Activa **Compartir el caso ficticio actual con Groq** para obtener un comentario automático sobre la predicción y conversar sobre ella. Si ejecutas Streamlit localmente, puedes configurar `GROQ_API_KEY` y `GROQ_MODEL` como variables de entorno.
+La pestaña **Consultar al asistente** está abierta a todos los visitantes. El servicio de Sites utiliza `openai/gpt-oss-120b` y conserva `GROQ_API_KEY` como secreto de servidor. El chat envía la pregunta y el historial reciente. Para añadir los datos y la predicción, activa **Explicar automáticamente cada resultado** o pide una explicación puntual en el simulador. Usa ejemplos públicos o ficticios. Las consultas consumen la cuota del proyecto de Groq y están sujetas a límites de frecuencia.
 
 ## Reproducir el modelo
 
@@ -30,4 +34,4 @@ En PowerShell, configura primero `$env:PYTHONPATH = 'docs'` y luego ejecuta `pyt
 
 El modelo exportado obtuvo AUC-ROC de 0,778, sensibilidad de 88,1 % y 28 falsos negativos en 2.939 registros de prueba, con un umbral de 0,276. La ejecución guardada en el notebook reportó AUC-ROC de 0,779, sensibilidad de 89,4 % y 25 falsos negativos, con un umbral de 0,279.
 
-Datos de Viena atribuidos a sus autores bajo [CC BY 4.0](https://doi.org/10.5281/zenodo.7554815). Uso educativo. Los puntajes del modelo balanceado requieren calibración y validación clínica para interpretar riesgos individuales.
+Datos de Georg Heinze, Medical University of Vienna, [Bacteremia](https://doi.org/10.5281/zenodo.7554815), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Se excluyeron ID y PAMY. El archivo de casos incluye las 50 entradas, la clase observada y la predicción de los 2.939 registros de prueba. Uso educativo. Los puntajes del modelo balanceado requieren calibración y validación clínica para interpretar riesgos individuales.

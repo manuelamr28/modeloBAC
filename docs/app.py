@@ -1,7 +1,7 @@
 import gzip
 import json
 import math
-import os
+import random
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
@@ -28,7 +28,7 @@ st.markdown("""
 <h1>Predicción de bacteriemia</h1>
 <p>Simula un caso, explora la evaluación del modelo y consulta al asistente.</p></div>
 """, unsafe_allow_html=True)
-st.caption("Demostración educativa con datos retrospectivos de Viena. Usa solo casos ficticios. "
+st.caption("Demostración educativa con datos retrospectivos de Viena. Usa casos públicos o ficticios. "
            "El resultado no confirma ni descarta bacteriemia y no debe guiar decisiones clínicas.")
 
 
@@ -61,12 +61,14 @@ def example():
 
 
 def set_form(values):
+    st.session_state.pop("original", None)
+    st.session_state.pop("just_loaded", None)
     st.session_state.pop("result", None)
     st.session_state.pop("commentary", None)
     st.session_state.pop("messages", None)
     for name in fields:
         value = values.get(name)
-        st.session_state[f"field_{name}"] = "" if value is None else f"{value:.8g}"
+        st.session_state[f"field_{name}"] = "" if value is None else str(value)
     st.session_state["sex"] = {1: "Masculino", 2: "Femenino"}.get(values.get("SEX"), "Sin dato")
 
 
@@ -107,50 +109,119 @@ def submitted_values():
     return values, invalid
 
 
-def groq(messages, key, model):
-    url = "https://api.groq.com/openai/v1/chat/completions"
-    payload = dict(model=model, messages=messages, max_completion_tokens=1600)
-    if model == "openai/gpt-oss-120b":
-        payload["reasoning_effort"] = "low"
-    body = json.dumps(payload)
-    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
+@st.cache_resource
+def load_cases():
+    with gzip.open(Path(__file__).with_name("cases.json.gz"), "rt", encoding="utf-8") as data:
+        return json.load(data)
+
+
+outcomes = {
+    (1, 1): ("Verdadero positivo", "El modelo identificó la bacteriemia registrada.", tp),
+    (0, 0): ("Verdadero negativo", "El modelo anticipó correctamente el hemocultivo negativo.", tn),
+    (0, 1): ("Falso positivo", "El modelo señaló bacteriemia y el hemocultivo fue negativo.", fp),
+    (1, 0): ("Falso negativo", "El modelo pasó por alto una bacteriemia registrada.", fn),
+}
+filters = {"Todos los casos": None, **{item[0]: key for key, item in outcomes.items()}}
+
+
+def compute_result(values, original=None):
+    score = predict(report, values)
+    result = dict(
+        entradas=values, informadas=len(values), faltantes=len(fields) - len(values),
+        puntaje_positivo=score, puntaje_negativo=1 - score,
+        clase=int(score >= threshold), distancia_al_umbral=score - threshold,
+    )
+    if original and values == original["values"]:
+        actual = original["actual"]
+        result.update(hemocultivo="positivo" if actual else "negativo",
+                      resultado=outcomes[actual, result["clase"]][0],
+                      acierto=bool(actual == result["clase"]))
+    return result
+
+
+def random_case():
+    cases = load_cases()
+    group = filters[st.session_state.group]
+    candidates = [i for i, (actual, predicted, _) in enumerate(cases)
+                  if group is None or group == (actual, predicted)]
+    recent = st.session_state.setdefault("recent", set())
+    available = [i for i in candidates if i not in recent]
+    if not available:
+        recent.difference_update(candidates)
+        available = candidates
+    index = random.choice(available)
+    recent.add(index)
+    actual, _, row = cases[index]
+    values = {name: value for name, value in zip(fields, row) if value is not None}
+    set_form(values)
+    original = dict(number=index + 1, actual=actual, values=values)
+    st.session_state.original = original
+    st.session_state.result = compute_result(values, original)
+    st.session_state.just_loaded = True
+
+
+def show_reference(result):
+    original = st.session_state.get("original")
+    if "hemocultivo" not in result:
+        if original:
+            st.info("Modificaste los valores del caso. El resultado observado corresponde al registro "
+                    "original. Para esta simulación se desconoce el desenlace.")
+        else:
+            st.info("Simulación sin hemocultivo de referencia. Carga un caso de prueba para comprobar el acierto.")
+        return
+    actual = original["actual"]
+    predicted = result["clase"]
+    kind, explanation, count = outcomes[actual, predicted]
+    with st.container(border=True):
+        st.subheader(f"Caso de prueba {original['number']:04d} · {kind}")
+        real, estimate, verdict = st.columns(3)
+        real.metric("Hemocultivo observado", "Positivo" if actual else "Negativo")
+        estimate.metric("Predicción del modelo", "Positiva" if predicted else "Negativa")
+        verdict.metric("¿Acertó el modelo?", "Sí" if actual == predicted else "No")
+        st.write("**Bacteriemia documentada.** " + (
+            "Sí. El registro corresponde a un hemocultivo positivo." if actual else
+            "No se documentó bacteriemia en el hemocultivo de este registro. "
+            "Un resultado negativo por sí solo no excluye una infección."
+        ))
+        st.write(f"**Evaluación del caso.** {explanation} El puntaje positivo fue "
+                 f"{pct(result['puntaje_positivo'], 2)} y el umbral de decisión fue {pct(threshold, 2)}.")
+        denominator = (tp + fn) if actual else (tn + fp)
+        group_name = "positivos" if actual else "negativos"
+        st.write(f"**En el conjunto de prueba.** De los {denominator} hemocultivos {group_name}, "
+                 f"{count} tuvieron esta misma clasificación ({pct(count / denominator)}).")
+        st.caption("El desenlace registrado es el resultado del hemocultivo. La base no informa "
+                   "el tratamiento, la recuperación, el alta ni la mortalidad. El número de caso "
+                   "indica su posición en la muestra de prueba.")
+
+
+CHAT_URL = "https://modelo-bac-groq-mr28.foldedchar4.chatgpt.site/chat"
+
+
+def query_service(question, result, history):
+    turns = [{"role": m["role"], "content": m["content"][:1800]} for m in history[-6:]]
+    body = json.dumps({"question": question, "case": result, "history": turns}, ensure_ascii=False)
     if sys.platform == "emscripten":
         from js import XMLHttpRequest
 
-        request = XMLHttpRequest.new()
-        request.open("POST", url, False)
-        for name, value in headers.items():
-            request.setRequestHeader(name, value)
-        request.send(body)
-        status = request.status
-        if status != 200:
-            raise ValueError(groq_error(status))
-        data = json.loads(request.responseText)
+        req = XMLHttpRequest.new()
+        req.open("POST", CHAT_URL, False)
+        req.setRequestHeader("Content-Type", "text/plain;charset=UTF-8")
+        req.send(body)
+        status, content = req.status, req.responseText
     else:
-        headers["User-Agent"] = "ModeloBAC/1.0 (Streamlit)"
+        headers = {"Content-Type": "text/plain;charset=UTF-8",
+                   "User-Agent": "ModeloBAC/1.0", "Origin": "https://manuelamr28.github.io"}
         try:
-            with urlopen(Request(url, body.encode(), headers), timeout=25) as response:
-                data = json.load(response)
+            with urlopen(Request(CHAT_URL, body.encode(), headers), timeout=30) as response:
+                status, content = response.status, response.read()
         except HTTPError as error:
-            if error.code == 403:
-                details = error.read(8192).decode("utf-8", errors="replace")
-                if "1010" in details or "cloudflare" in details.lower():
-                    raise ValueError("El servicio de red de Groq rechazó la conexión.") from None
-            raise ValueError(groq_error(error.code)) from None
-    answer = data["choices"][0]["message"]["content"]
-    if not answer:
-        raise ValueError("El modelo devolvió una respuesta vacía. Intenta de nuevo.")
-    return answer
-
-
-def groq_error(status):
-    return {
-        400: "Groq rechazó la solicitud. Verifica el identificador del modelo.",
-        401: "La clave de Groq no es válida.",
-        403: "La clave no tiene acceso al modelo o proyecto solicitado.",
-        404: "El modelo indicado no está disponible para esta clave.",
-        429: "Groq alcanzó un límite de uso. Intenta más tarde.",
-    }.get(status, f"Groq no pudo completar la consulta (HTTP {status}).")
+            status, content = error.code, None
+    if status == 429:
+        st.warning("El asistente alcanzó su límite temporal de consultas. Inténtalo en un minuto.")
+        return None
+    if status != 200:
+        raise ConnectionError
+    return json.loads(content)["answer"]
 
 
 def clear_assistant_context():
@@ -159,64 +230,42 @@ def clear_assistant_context():
 
 
 def ask_groq(question, result=None, history=()):
-    context = {
-        "modelo": "HistGradientBoosting ajustado con pesos balanceados",
-        "variables": list(fields), "total_variables": len(fields),
-        "auc_prueba": report["auc"], "umbral": threshold,
-        "sensibilidad_prueba": report["sensitivity"], "especificidad_prueba": report["specificity"],
-        "falsos_negativos": fn, "vpn_prueba": report["npv"], "vpp_prueba": report["ppv"],
-        "positivos_dataset": report["n_positive"], "registros_dataset": report["n"],
-        "caso_simulado": result,
-    }
-    system = (
-        "Eres el asistente educativo de la app BAC. Responde en español sobre la app y este modelo. "
-        "Usa solo los hechos del contexto para cifras del modelo. El puntaje de clase positiva y "
-        "su complemento suman 1, pero son salidas sin calibración clínica. La clase positiva se "
-        "predice si el puntaje alcanza el umbral OOF, no según el mayor de los dos puntajes. "
-        "Usa los recuentos exactos de total_variables, informadas y faltantes sin volver a contarlos. "
-        "Si hay un caso, comenta la distancia al umbral, si los faltantes limitan su interpretación "
-        "y el alcance de la clase. No atribuyas causas ni contribuciones individuales a variables. "
-        "No hagas diagnóstico, no recomiendes tratamiento ni omitir cultivos. "
-        "Las métricas de prueba describen grupos. Contexto: " + json.dumps(context, ensure_ascii=False)
-    )
-    messages = [{"role": "system", "content": system}, *history[-8:],
-                {"role": "user", "content": question}]
     try:
-        with st.spinner("Consultando a Groq…"):
-            return groq(messages, api_key, model_id.strip())
-    except ValueError as error:
-        st.warning(str(error))
+        with st.spinner("Consultando al asistente…"):
+            return query_service(question, result, history)
     except Exception:
-        st.warning("No se pudo conectar con Groq. Revisa la conexión e inténtalo de nuevo.")
-    return None
+        st.warning("El asistente no pudo responder. Inténtalo de nuevo en unos instantes.")
+        return None
 
 
 with st.sidebar:
-    st.header("Asistente Groq")
-    model_id = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
-    st.caption(f"Modelo · {model_id}")
-    api_key = os.getenv("GROQ_API_KEY") or st.text_input(
-        "Clave de API de Groq", type="password",
-        help="La clave se usa en esta sesión para consultar a Groq.",
-    ).strip()
-    if not api_key:
-        st.caption("Puedes simular casos y explorar las gráficas sin configurar el asistente.")
+    st.header("Asistente de BAC")
+    st.caption("Groq · GPT-OSS 120B")
     share_case = st.checkbox(
-        "Compartir el caso ficticio actual con Groq", key="share_case", on_change=clear_assistant_context
+        "Explicar automáticamente cada resultado", key="share_case", on_change=clear_assistant_context
     )
-    st.caption("Al activar esta opción, la consulta incluye los datos del formulario y la predicción.")
+    st.caption("Al activarlo, se envían a Groq los valores del caso, la predicción y el hemocultivo "
+               "si está disponible. Usa únicamente los ejemplos públicos o datos ficticios.")
 
-connected = bool(api_key and model_id.strip())
 simulation, evaluation, exploration, chat = st.tabs(
     ["Simular caso", "Evaluar modelo", "Explorar datos", "Consultar al asistente"]
 )
 
 with simulation:
-    st.header("Simular un caso")
-    st.write("Completa los datos disponibles. Puedes escribir decimales con coma o punto.")
+    st.header("Casos de prueba")
+    st.write("Carga un registro al azar para comparar la predicción con su hemocultivo. "
+             "Los 2.939 casos se reservaron para la evaluación del modelo.")
+    choose, draw = st.columns([1, 1], vertical_alignment="bottom")
+    choose.selectbox("Tipo de resultado", list(filters), key="group")
+    draw.button("Cargar caso aleatorio", type="primary", on_click=random_case, use_container_width=True)
+    if filters[st.session_state.group] is not None:
+        st.caption("El filtro selecciona casos de una sola categoría. Su frecuencia difiere de la muestra completa.")
     demo, clear = st.columns(2)
-    demo.button("Cargar ejemplo sintético", on_click=set_form, args=(example(),))
-    clear.button("Limpiar caso", on_click=set_form, args=({},))
+    demo.button("Cargar ejemplo sintético", on_click=set_form, args=(example(),), use_container_width=True)
+    clear.button("Limpiar caso", on_click=set_form, args=({},), use_container_width=True)
+    comparison = st.empty()
+    st.subheader("Datos del caso")
+    st.caption("Completa o edita el formulario y pulsa Calcular predicción. Se aceptan comas y puntos decimales.")
     primary = ["AGE", "SEX", *[name for name in list(report["importance"])[:10] if name not in {"AGE", "SEX"}]]
     with st.form("simulation"):
         input_fields(primary)
@@ -225,24 +274,21 @@ with simulation:
         submitted = st.form_submit_button("Calcular predicción", type="primary")
     if submitted:
         values, invalid = submitted_values()
-        for key in ("result", "commentary", "messages"):
-            st.session_state.pop(key, None)
+        clear_assistant_context()
+        st.session_state.pop("result", None)
         if invalid:
             st.error("Revisa los valores numéricos de " + ", ".join(invalid) + ".")
         elif not values:
             st.error("Completa al menos un campo para simular el caso.")
         else:
-            score = predict(report, values)
-            st.session_state.result = dict(
-                entradas=values, informadas=len(values), faltantes=len(fields) - len(values),
-                puntaje_positivo=score,
-                puntaje_negativo=1 - score, clase=int(score >= threshold),
-                distancia_al_umbral=score - threshold,
-            )
+            st.session_state.result = compute_result(values, st.session_state.get("original"))
     result = st.session_state.get("result")
+    just_loaded = st.session_state.pop("just_loaded", False)
     if result:
         score = result["puntaje_positivo"]
         positive = result["clase"]
+        with comparison.container():
+            show_reference(result)
         st.subheader("Clase predicha · " + ("Bacteriemia" if positive else "No bacteriemia"))
         a, b, c = st.columns(3)
         a.metric("Puntaje de bacteriemia", pct(score, 2))
@@ -258,15 +304,17 @@ with simulation:
         st.caption("Los puntajes provienen de un modelo con pesos de clase balanceados y carecen de "
                    "calibración como probabilidades individuales. En prueba hubo "
                    f"{fn} falsos negativos y {fp} falsos positivos.")
-        if connected and share_case and (submitted or st.button("Comentar este resultado con Groq")):
-            answer = ask_groq("Explica en pocas frases cómo interpretar el resultado de este caso ficticio.", result)
+        if not share_case:
+            st.caption("Al pedir una explicación se envían a Groq los datos del caso y el resultado.")
+        if (share_case and (submitted or just_loaded)) or st.button("Explicar este resultado con Groq"):
+            answer = ask_groq("Explica el resultado, el umbral y el acierto si hay hemocultivo observado.", result)
             if answer:
                 st.session_state.commentary = answer
-        if share_case and st.session_state.get("commentary"):
+        if st.session_state.get("commentary"):
             st.markdown("#### Comentario del asistente")
             st.markdown(st.session_state.commentary)
         with st.expander("Datos que usó esta predicción"):
-            st.dataframe(list({"Variable": name, "Valor": value} for name, value in result["entradas"].items()),
+            st.dataframe([{"Variable": name, "Valor": value} for name, value in result["entradas"].items()],
                          hide_index=True, use_container_width=True)
 
 with evaluation:
@@ -347,23 +395,25 @@ with exploration:
              "Percentil 1": field["p01"], "Percentil 99": field["p99"]}
             for name, field in sorted(fields.items(), key=lambda item: -item[1]["missing"])
         ], hide_index=True, use_container_width=True)
-    st.markdown("Fuente de datos · [Conjunto público de Viena, CC BY 4.0](https://doi.org/10.5281/zenodo.7554815).")
+    st.markdown("Fuente · Georg Heinze, [Bacteremia](https://doi.org/10.5281/zenodo.7554815), Universidad Médica de Viena. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Muestra de prueba sin ID ni PAMY.")
 
 with chat:
     st.header("Consulta sobre BAC")
     st.write("Pregunta por el formulario, el umbral, las métricas o la interpretación de tu simulación.")
-    if not connected:
-        st.info("Para conversar, introduce tu clave de Groq en la barra lateral. El modelo ya está seleccionado.")
+    if share_case and st.session_state.get("result"):
+        st.caption("El asistente tiene el contexto del último cálculo.")
+    else:
+        st.caption("Para consultar el último cálculo, activa la explicación automática en la barra lateral.")
     if st.button("Limpiar conversación"):
         st.session_state.pop("messages", None)
     history = st.session_state.setdefault("messages", [])
     for message in history:
         with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    question = st.chat_input("Escribe una pregunta", disabled=not connected, max_chars=2000)
+            st.text(message["content"])
+    question = st.chat_input("Escribe una pregunta", max_chars=2000)
     if question:
         with st.chat_message("user"):
-            st.markdown(question)
+            st.text(question)
         with st.chat_message("assistant"):
             answer = ask_groq(question, st.session_state.get("result") if share_case else None, history)
             if answer:
