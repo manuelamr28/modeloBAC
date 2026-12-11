@@ -28,7 +28,7 @@
       const { mount } = await import("https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.js");
       mount({
         entrypoint: "app.py",
-        files: Object.fromEntries(files.map(name => [name, { url: new URL(name + "?v=umbral-1", location.href).href }])),
+        files: Object.fromEntries(files.map(name => [name, { url: new URL(name + "?v=curvas-2", location.href).href }])),
         streamlitConfig: {
           "theme.base": "light",
           "theme.primaryColor": "#08766e",

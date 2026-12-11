@@ -8,6 +8,8 @@ Selecciona **Cargar caso aleatorio** para comparar una predicción con el hemocu
 
 ## Umbral de decisión
 
+La pestaña **Umbrales** abre con dos curvas calculadas sobre todos los puntajes distintos del conjunto de prueba. La línea continua y los puntos sólidos indican el umbral activo. La línea discontinua y los círculos abiertos indican el original. Pulsa **Probar 50 %** y luego **Restablecer 27,60 %** para comparar los resultados durante una presentación. Las pestañas **Casos**, **Evaluación**, **Datos** y **Asistente** dan acceso directo a las demás vistas.
+
 El control ajusta la clasificación del último caso y de los 2.939 registros de prueba. Al cambiar el umbral se actualizan los filtros, la matriz de confusión, el punto de la curva ROC y el contexto del asistente. El puntaje del modelo y el hemocultivo observado permanecen iguales. **Restablecer 27,60 %** recupera el valor original sin redondear. Este ejercicio permite explorar el equilibrio entre omitir positivos y generar falsas alarmas. No establece indicaciones clínicas.
 
 ## Uso local

@@ -3,6 +3,7 @@ import json
 import math
 import random
 import sys
+from bisect import bisect_left
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -13,7 +14,8 @@ import streamlit as st
 
 from model import predict
 
-st.set_page_config(page_title="BAC · Explorador de bacteriemia", page_icon="🧪", layout="wide")
+st.set_page_config(page_title="BAC · Explorador de bacteriemia", page_icon="🧪", layout="wide",
+                   initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
 .block-container { max-width: 1160px; padding-top: 3.7rem; }
@@ -65,6 +67,14 @@ st.markdown("""
   transform:translate(-50%,-50%);}
 [data-testid="stMetric"] { padding: .65rem .9rem; border: 1px solid #b9cfca;
   border-radius: 12px; }
+[data-baseweb="tab-list"] {gap:.3rem; padding:.25rem; background:#e6f2ef; border-radius:12px;}
+[data-baseweb="tab"] {padding:0 .9rem; min-height:44px;}
+[data-baseweb="tab"][aria-selected="true"] {background:white; border-radius:9px; font-weight:700;}
+@media (max-width:640px) {
+  [data-baseweb="tab-list"] {gap:0; flex-wrap:wrap; height:auto;}
+  [data-baseweb="tab"] {padding:0 .55rem; min-height:40px;}
+  [data-baseweb="tab-highlight"] {display:none;}
+}
 </style>
 <div class="bac-hero"><div class="bac-copy"><p class="brand">BAC · LABORATORIO INTERACTIVO</p>
 <div class="title" role="heading" aria-level="1">Predicción de bacteriemia</div>
@@ -164,6 +174,50 @@ def load_cases():
 def reset_threshold():
     st.session_state.cutoff = round(100 * reference, 2)
 
+def demo_threshold():
+    st.session_state.cutoff = 50.0
+
+
+@st.cache_resource
+def threshold_series():
+    scores = report["test_scores"]
+    pos, neg = [], []
+    for (actual, _, _), score in zip(load_cases(), scores, strict=True):
+        (pos if actual else neg).append(score)
+    pos.sort()
+    neg.sort()
+    return pd.DataFrame([
+        (cut, (len(pos) - bisect_left(pos, cut)) / len(pos), bisect_left(neg, cut) / len(neg))
+        for cut in sorted({0.0, *scores, 1.0})
+    ], columns=["Umbral", "Sensibilidad", "Especificidad"])
+
+
+def draw_thresholds(cut, sens, spec):
+    x = alt.X("Umbral:Q", title="Umbral de decisión", scale=alt.Scale(domain=[0, 1], nice=False),
+              axis=alt.Axis(format=".0%", tickCount=6))
+    y = alt.Y("Tasa:Q", title=None, scale=alt.Scale(domain=[0, 1], nice=False),
+              axis=alt.Axis(format=".0%", tickCount=6))
+    palette = alt.Scale(domain=["Sensibilidad", "Especificidad"], range=["#08766e", "#a44e21"])
+    curves = alt.Chart(threshold_series()).transform_fold(
+        ["Sensibilidad", "Especificidad"], as_=["Métrica", "Tasa"]
+    ).mark_line(interpolate="step-before", strokeWidth=2.6, clip=True).encode(
+        x=x, y=y, color=alt.Color("Métrica:N", scale=palette, legend=alt.Legend(title=None, orient="top")))
+    def mark(name, value, rates, original):
+        data = pd.DataFrame([dict(Marca=name, Umbral=value, Métrica=k, Tasa=v)
+                             for k,v in zip(("Sensibilidad","Especificidad"), rates)])
+        rule = alt.Chart(data.iloc[:1]).mark_rule(
+            color="#685579" if original else "#143641", strokeWidth=4 if original else 1.5,
+            strokeDash=[5,4] if original else [1,0]).encode(x=x)
+        dots = alt.Chart(data).mark_point(filled=True, size=180 if original else 58, opacity=1,
+            fill="white" if original else "#143641", stroke="#685579" if original else "white",
+            strokeWidth=2 if original else 1).encode(x=x, y=y, tooltip=[
+                "Marca:N", alt.Tooltip("Umbral:Q",format=".2%"), "Métrica:N", alt.Tooltip("Tasa:Q",format=".1%")])
+        return rule, dots
+    r0, p0 = mark("Original",reference,(report["sensitivity"], report["specificity"]),True)
+    r1, p1 = mark("Activo",cut,(sens,spec),False)
+    chart = (r0 + r1 + curves + p0 + p1).properties(height=220)
+    st.altair_chart(chart, use_container_width=True)
+
 
 def classify_cases(cut):
     matrix = [[0, 0], [0, 0]]
@@ -176,13 +230,20 @@ def classify_cases(cut):
     return matrix, grouped
 
 
+comparison_tab, simulation, evaluation, exploration, chat = st.tabs(
+    ["Umbrales", "Casos", "Evaluación", "Datos", "Asistente"]
+)
 if "cutoff" not in st.session_state:
     reset_threshold()
-with st.container(border=True):
-    adjust, restore = st.columns([3, 1], vertical_alignment="center")
+with comparison_tab:
+    st.subheader("Sensibilidad y especificidad según el umbral")
+    st.caption("Mueve el umbral o pulsa Probar 50 % para compararlo con el original. "
+               "En Casos puedes cargar un hemocultivo y volver aquí para ver cómo cambia su clasificación.")
+    adjust, demo_cut, restore = st.columns([3, 1, 1.4], vertical_alignment="center")
     selected = adjust.slider("Umbral de decisión (%)", 0.0, 100.0, step=0.01,
                              format="%.2f %%", key="cutoff")
     restore.button("Restablecer 27,60 %", on_click=reset_threshold, use_container_width=True)
+    demo_cut.button("Probar 50 %", on_click=demo_threshold, use_container_width=True)
     threshold = reference if selected == round(100 * reference, 2) else selected / 100
     cm, grouped = classify_cases(threshold)
     (tn, fp), (fn, tp) = cm
@@ -190,8 +251,13 @@ with st.container(border=True):
     specificity = tn / (tn + fp)
     npv = tn / (tn + fn) if tn + fn else None
     ppv = tp / (tp + fp) if tp + fp else None
-    st.caption("El modelo predice bacteriemia cuando el puntaje alcanza el umbral. "
-               "Mueve el control para reclasificar el último caso calculado y los 2.939 registros de prueba.")
+    draw_thresholds(threshold, sensitivity, specificity)
+    st.caption(f"Línea continua y puntos sólidos · Activo {pct(threshold,2)}. "
+               f"Línea discontinua y círculos abiertos · Original {pct(reference,2)}. "
+               + ("Las marcas coinciden." if threshold == reference else
+                  "Cada punto indica la sensibilidad o la especificidad en ese umbral."))
+    st.caption(f"Referencia original · Sensibilidad {pct(report['sensitivity'])} · "
+               f"Especificidad {pct(report['specificity'])}. Las cifras de abajo corresponden al umbral activo.")
     stats = st.columns(4)
     stats[0].metric("Sensibilidad", pct(sensitivity))
     stats[1].metric("Especificidad", pct(specificity))
@@ -344,8 +410,9 @@ def ask_groq(question, result=None, history=()):
         return None
 
 
-with st.sidebar:
-    st.header("Asistente de BAC")
+with chat:
+    st.header("Consulta sobre BAC")
+    st.write("Pregunta por el formulario, el umbral, las métricas o la interpretación de tu simulación.")
     st.caption("Groq · GPT-OSS 120B")
     share_case = st.checkbox(
         "Explicar automáticamente cada resultado", key="share_case", on_change=clear_assistant_context
@@ -361,12 +428,9 @@ if threshold_changed:
         st.session_state.result = compute_result(st.session_state.result["entradas"],
                                                  st.session_state.get("original"))
 
-simulation, evaluation, exploration, chat = st.tabs(
-    ["Simular caso", "Evaluar modelo", "Explorar datos", "Consultar al asistente"]
-)
-
 with simulation:
     st.header("Casos de prueba")
+    st.caption(f"Umbral activo · {pct(threshold,2)}. Puedes cambiarlo en Umbrales y conservar este caso.")
     st.write("Carga un registro al azar para comparar la predicción con su hemocultivo. "
              "Los 2.939 casos se reservaron para la evaluación del modelo.")
     choose, draw = st.columns([1, 1], vertical_alignment="bottom")
@@ -532,12 +596,10 @@ with exploration:
     st.markdown("Fuente · Georg Heinze, [Bacteremia](https://doi.org/10.5281/zenodo.7554815), Universidad Médica de Viena. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Muestra de prueba sin ID ni PAMY.")
 
 with chat:
-    st.header("Consulta sobre BAC")
-    st.write("Pregunta por el formulario, el umbral, las métricas o la interpretación de tu simulación.")
     if share_case and st.session_state.get("result"):
         st.caption("El asistente tiene el contexto del último cálculo.")
     else:
-        st.caption("Para consultar el último cálculo, activa la explicación automática en la barra lateral.")
+        st.caption("Para incluir el último caso en la conversación, activa la explicación automática.")
     if st.button("Limpiar conversación"):
         st.session_state.pop("messages", None)
     history = st.session_state.setdefault("messages", [])
